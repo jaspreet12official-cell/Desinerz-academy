@@ -6,7 +6,7 @@ import {
   Button,
   SearchInput,
   DataTable,
-  Avatar,
+
 } from "../../components/ui";
 
 import {
@@ -339,10 +339,7 @@ export default function EnrollmentPage() {
       header: "Student",
       render: (student) => (
         <div className="flex items-center gap-2.5">
-          <Avatar
-            initials={getInitials(student.name)}
-            color="#7C3AED"
-          />
+         
 
           <div>
             <p className="text-sm font-medium text-gray-800">

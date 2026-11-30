@@ -15,6 +15,7 @@ export const createStudent = async (req, res) => {
       aadhaarNo,
       courseId,
       enrollmentDate,
+      status,
     } = req.body;
 
     // Check course exists
@@ -47,6 +48,7 @@ export const createStudent = async (req, res) => {
       aadhaarNo,
       courseId,
       enrollmentDate,
+      status: status || "Active",
     });
 
     res.status(201).json({
@@ -63,7 +65,10 @@ export const createStudent = async (req, res) => {
       });
     }
 
-    if (error.name === "ValidationError" || error.name === "CastError") {
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
       return res.status(400).json({
         message: error.message,
       });
@@ -77,10 +82,36 @@ export const createStudent = async (req, res) => {
 };
 
 
-// GET ALL STUDENTS
+// GET ALL STUDENTS WITH STATUS FILTER + SEARCH
 export const getAllStudents = async (req, res) => {
   try {
-    const students = await Student.find()
+    const { status, search } = req.query;
+
+    const filter = {};
+
+    // STATUS FILTER
+    const allowedStatuses = ["Active", "Pending", "Inactive"];
+
+    if (status && allowedStatuses.includes(status)) {
+      filter.status = status;
+    }
+
+    // SEARCH FILTER
+    if (search && search.trim()) {
+      const escapedSearch = search.trim().replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
+      );
+
+      const searchRegex = new RegExp(escapedSearch, "i");
+
+      filter.$or = [
+        { name: searchRegex },
+        { phone: searchRegex },
+      ];
+    }
+
+    const students = await Student.find(filter)
       .populate("courseId", "name category fee duration")
       .sort({ createdAt: -1 });
 
@@ -89,6 +120,7 @@ export const getAllStudents = async (req, res) => {
       count: students.length,
       students,
     });
+
   } catch (error) {
     res.status(500).json({
       message: "Error fetching students",
@@ -114,6 +146,7 @@ export const getStudentById = async (req, res) => {
       message: "Student fetched successfully",
       student,
     });
+
   } catch (error) {
     if (error.name === "CastError") {
       return res.status(400).json({
@@ -150,9 +183,10 @@ export const updateStudent = async (req, res) => {
       "aadhaarNo",
       "courseId",
       "enrollmentDate",
+      "status",
     ];
 
-    // Update only allowed fields
+    // Update allowed fields
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) {
         student[field] = req.body[field];
@@ -179,6 +213,7 @@ export const updateStudent = async (req, res) => {
       message: "Student updated successfully",
       student: updatedStudent,
     });
+
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
@@ -186,7 +221,10 @@ export const updateStudent = async (req, res) => {
       });
     }
 
-    if (error.name === "ValidationError" || error.name === "CastError") {
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
       return res.status(400).json({
         message: error.message,
       });
@@ -214,6 +252,7 @@ export const deleteStudent = async (req, res) => {
     res.status(200).json({
       message: "Student deleted successfully",
     });
+
   } catch (error) {
     if (error.name === "CastError") {
       return res.status(400).json({

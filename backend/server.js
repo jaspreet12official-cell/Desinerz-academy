@@ -7,7 +7,7 @@ import connectDB from "./config/db.js";
 import adminRoutes from "./routes/adminRoute.js";
 import courseRoutes from "./routes/courseRoute.js";
 import studentRoutes from "./routes/studentRoute.js";
-
+import feeRoutes from "./routes/feeRoute.js";
 
 dotenv.config();
 
@@ -51,7 +51,7 @@ app.use("/api/admin", adminRoutes);
 
 app.use("/api/courses", courseRoutes);
 app.use("/api/students", studentRoutes);
-
+app.use("/api/fees", feeRoutes);
 // SERVER
 const PORT = process.env.PORT || 5000;
 

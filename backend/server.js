@@ -22,7 +22,7 @@ app.use(
 );
 
 app.use(express.json());
-
+app.use(express.json({ limit: "1mb" }));
 // SESSION
 app.use(
   session({

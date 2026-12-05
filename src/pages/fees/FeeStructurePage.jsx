@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useCallback, useMemo } from "react";
 
 import Button from "../../components/ui/Button";
@@ -13,7 +12,7 @@ import { fmt } from "../../utils/format";
 import { FiTrash2, FiPlus, FiEye, FiEdit2 } from "react-icons/fi";
 
 import { getFees, createFee, updateFee, deleteFee } from "../../services/feeServices.js";
-import { getStudents } from "../../services/studentService.js"; // -> { students: [{ _id, name, regNo, phone, courseId }] }
+import { getStudents } from "../../services/studentService.js"; // -> { students: [{ _id, name, registrationNo, phone, ... }] }
 import { getCourses } from "../../services/courseServices.js"; // -> { courses: [{ _id, name, fee }] }
 
 // ==========================================
@@ -83,6 +82,54 @@ function Pill({ tone, children }) {
 const isPaid = (emi) => emi.status === "paid";
 const isOverdue = (emi) => !isPaid(emi) && emi.month < currentMonthValue();
 
+// ---- field-name safe getters (backend ke alag naam ho to bhi chale) ----
+const getRegNo = (o) => o?.registrationNo ?? o?.regNo ?? o?.registrationNumber ?? "";
+const getCourseFee = (c) => Number(c?.fee ?? c?.fees ?? c?.courseFee ?? c?.price ?? c?.totalFee ?? 0) || 0;
+
+// student ka course dhundo: id se, object se ya naam se
+const findStudentCourseId = (s, courses) => {
+  if (!s) return null;
+  const direct =
+    (typeof s.courseId === "object" ? s.courseId?._id : s.courseId) ||
+    (typeof s.course === "object" ? s.course?._id : null);
+  if (direct && courses.some((c) => String(c._id) === String(direct))) return direct;
+
+  // string course: id ho sakti hai ya name
+  const raw = typeof s.course === "string" ? s.course : s.courseName || "";
+  if (raw) {
+    const byId = courses.find((c) => String(c._id) === String(raw));
+    if (byId) return byId._id;
+    const byName = courses.find((c) => (c.name || "").toLowerCase() === raw.toLowerCase());
+    if (byName) return byName._id;
+  }
+  return null;
+};
+
+// backend fee record ko ek standard shape me badlo
+const normalizeFee = (r) => {
+  const studentObj = r.studentId && typeof r.studentId === "object" ? r.studentId : null;
+  const courseObj = r.courseId && typeof r.courseId === "object" ? r.courseId : null;
+
+  const total = Number(r.total ?? r.courseFee ?? r.fee ?? 0) || 0;
+  const discount = Number(r.discount ?? r.discountAmount ?? 0) || 0;
+  const final = Number(r.final ?? r.finalAmount ?? total - discount) || 0;
+
+  return {
+    ...r,
+    studentId: studentObj ? studentObj._id : r.studentId,
+    name: r.name ?? r.studentName ?? studentObj?.name ?? "",
+    regNo: getRegNo(r) || getRegNo(studentObj),
+    phone: r.phone ?? studentObj?.phone ?? "",
+    courseId: courseObj ? courseObj._id : r.courseId,
+    course: typeof r.course === "object" ? r.course?.name || "" : r.course ?? courseObj?.name ?? "",
+    total,
+    discount,
+    final,
+    discountPercent: r.discountPercent ?? 0,
+    emis: (r.emis || []).map((e) => ({ ...e, amount: Number(e.amount) || 0 })),
+  };
+};
+
 // totals EMI se auto calculate hote hain
 const summarize = (rec) => {
   const emis = rec.emis || [];
@@ -101,6 +148,23 @@ const summarize = (rec) => {
   };
 };
 
+// pehli EMI hamesha manual. Jo EMI user ne khud edit ki wo fixed (manual),
+// bachi hui fees sirf untouched (auto) EMIs me barabar split hoti hai.
+const autoSplit = (rows, finalAmount) => {
+  if (rows.length < 2) return rows;
+  const isManual = (r, i) => i === 0 || r.manual;
+  const manualSum = rows.reduce((sum, r, i) => (isManual(r, i) ? sum + (Number(r.amount) || 0) : sum), 0);
+  const autoIdx = rows.map((r, i) => (isManual(r, i) ? -1 : i)).filter((i) => i >= 0);
+  if (autoIdx.length === 0) return rows;
+
+  const rest = Math.max(finalAmount - manualSum, 0);
+  const n = autoIdx.length;
+  const base = Math.floor(rest / n);
+  const extra = rest - base * n;
+  const lastAuto = autoIdx[n - 1];
+  return rows.map((r, i) => (autoIdx.includes(i) ? { ...r, amount: String(i === lastAuto ? base + extra : base) } : r));
+};
+
 const initialForm = {
   studentId: "",
   studentName: "",
@@ -115,6 +179,7 @@ const newEmiRow = (month) => ({
   key: crypto.randomUUID(),
   month,
   amount: "",
+  manual: false,
   status: "pending",
   receiptNo: "",
   paidDate: "",
@@ -153,7 +218,7 @@ export default function FeeStructurePage() {
       setLoading(true);
       setErrorMessage("");
       const data = await getFees();
-      setRecords(data.fees || []);
+      setRecords((data.fees || []).map(normalizeFee));
     } catch (error) {
       console.error("Fetch fees error:", error);
       setErrorMessage(error.response?.data?.message || "Failed to load fee records.");
@@ -191,8 +256,8 @@ export default function FeeStructurePage() {
   // ==========================================
   // add mode me sirf wahi students jinka plan abhi nahi bana
   const studentOptions = students
-    .filter((s) => !records.some((r) => r.studentId === s._id))
-    .map((s) => ({ label: `${s.name} (${s.regNo})`, value: s._id }));
+    .filter((s) => !records.some((r) => String(r.studentId) === String(s._id)))
+    .map((s) => ({ label: `${s.name} (${getRegNo(s) || "-"})`, value: s._id }));
 
   const courseOptions = courses.map((c) => ({ label: c.name, value: c._id }));
 
@@ -206,6 +271,16 @@ export default function FeeStructurePage() {
     return { fee, percent, discountAmount, finalAmount: fee - discountAmount };
   }, [form.courseFee, form.discountPercent]);
 
+  // add mode: manual EMIs fixed, baaki automatic split
+  const splitKey = emiRows.map((r, i) => (i === 0 || r.manual ? `m${r.amount}` : "a")).join("|");
+  useEffect(() => {
+    if (isEditing || emiRows.length < 2) return;
+    setEmiRows((prev) => {
+      const next = autoSplit(prev, calc.finalAmount);
+      return next.every((r, i) => r.amount === prev[i].amount) ? prev : next;
+    });
+  }, [isEditing, emiRows.length, splitKey, calc.finalAmount]);
+
   const emiTotal = emiRows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const remaining = calc.finalAmount - emiTotal;
   const paidTotal = emiRows.filter((r) => r.status === "paid").reduce((s, r) => s + (Number(r.amount) || 0), 0);
@@ -216,19 +291,32 @@ export default function FeeStructurePage() {
   const clearError = (name) => setErrors((p) => ({ ...p, [name]: "" }));
 
   const applyCourse = (courseId) => {
-    const c = courses.find((x) => x._id === courseId);
-    setForm((p) => ({ ...p, courseId, courseFee: c ? c.fee : "" }));
+    const c = courses.find((x) => String(x._id) === String(courseId));
+    setForm((p) => ({
+      ...p,
+      courseId: c ? c._id : "",
+      courseFee: c ? getCourseFee(c) : "",
+    }));
   };
 
   const handleStudent = (e) => {
-    const s = students.find((x) => x._id === e.target.value);
+    const s = students.find((x) => String(x._id) === String(e.target.value));
     clearError("studentId");
+
     if (!s) {
       setForm((p) => ({ ...p, studentId: "", studentName: "", regNo: "", phone: "" }));
       return;
     }
-    setForm((p) => ({ ...p, studentId: s._id, studentName: s.name, regNo: s.regNo, phone: s.phone }));
-    const cid = s.courseId || s.course?._id;
+
+    setForm((p) => ({
+      ...p,
+      studentId: s._id,
+      studentName: s.name,
+      regNo: getRegNo(s),
+      phone: s.phone ?? "",
+    }));
+
+    const cid = findStudentCourseId(s, courses);
     if (cid) {
       applyCourse(cid);
       clearError("courseId");
@@ -265,6 +353,8 @@ export default function FeeStructurePage() {
       p.map((r) => {
         if (r.key !== key) return r;
         const next = { ...r, [field]: value };
+        // amount khud type kiya = manual (fixed); khali kiya = wapas auto
+        if (field === "amount") next.manual = value !== "";
         // Paid choose karte hi date default aaj ki, Not Paid par receipt/date clear
         if (field === "status") {
           if (value === "paid" && !next.paidDate) next.paidDate = todayISO();
@@ -317,8 +407,8 @@ export default function FeeStructurePage() {
     setForm({
       studentId: rec.studentId,
       studentName: rec.name,
-      regNo: rec.regNo,
-      phone: rec.phone,
+      regNo: rec.regNo ?? "",
+      phone: rec.phone ?? "",
       courseId: rec.courseId || "",
       courseFee: rec.total,
       discountPercent: rec.discountPercent ?? "",
@@ -350,6 +440,8 @@ export default function FeeStructurePage() {
       e.emi = "Add at least one EMI month";
     } else if (emiRows.some((r) => !r.month || !r.amount || Number(r.amount) <= 0)) {
       e.emi = "Select a month and enter an amount for every EMI";
+    } else if (Number(emiRows[0].amount) > calc.finalAmount) {
+      e.emi = `First EMI cannot be more than the final amount (${fmt(calc.finalAmount)})`;
     } else if (new Set(emiRows.map((r) => r.month)).size !== emiRows.length) {
       e.emi = "Each EMI must be in a different month";
     } else if (emiTotal !== calc.finalAmount) {
@@ -381,12 +473,13 @@ export default function FeeStructurePage() {
   const handleSave = async () => {
     if (!validate()) return;
 
-    const selectedCourse = courses.find((c) => c._id === form.courseId);
+    const selectedCourse = courses.find((c) => String(c._id) === String(form.courseId));
 
     const payload = {
       studentId: form.studentId,
       name: form.studentName,
       regNo: form.regNo,
+      registrationNo: form.regNo,
       phone: form.phone,
       courseId: form.courseId,
       course: selectedCourse?.name || "",
@@ -438,7 +531,7 @@ export default function FeeStructurePage() {
     const q = search.trim().toLowerCase();
     return records
       .map((r) => ({ ...r, ...summarize(r) }))
-      .filter((r) => !q || [r.name, r.regNo, r.course].some((v) => (v || "").toLowerCase().includes(q)));
+      .filter((r) => !q || [r.name, r.regNo, r.course].some((v) => String(v || "").toLowerCase().includes(q)));
   }, [records, search]);
 
   const columns = [
@@ -496,21 +589,6 @@ export default function FeeStructurePage() {
         r.dues > 0 ? <span style={{ color: YELLOW.text }}>{fmt(r.dues)}</span> : <span style={{ color: GREEN.text }}>Cleared</span>,
     },
     { key: "lastPaid", header: "Last Paid", nowrap: true, cellClass: "text-xs text-gray-500", render: (r) => formatDate(r.lastPaid) },
-    {
-      key: "lastReceipt",
-      header: "Receipt No.",
-      nowrap: true,
-      cellClass: "text-xs font-mono text-gray-500",
-      render: (r) =>
-        r.lastReceipt ? (
-          <span title={r.allReceipts.join(", ")}>
-            {r.lastReceipt}
-            {r.allReceipts.length > 1 && <span className="text-gray-400"> +{r.allReceipts.length - 1}</span>}
-          </span>
-        ) : (
-          <span style={{ color: "#9CA3AF" }}>—</span>
-        ),
-    },
     {
       key: "status",
       header: "Status",
@@ -705,7 +783,7 @@ export default function FeeStructurePage() {
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-gray-800">EMI Plan</h3>
               <div className="flex items-center gap-2">
-                {emiRows.length > 1 && calc.finalAmount > 0 && (
+                {isEditing && emiRows.length > 1 && calc.finalAmount > 0 && (
                   <button type="button" onClick={splitEqually} className="text-sm text-gray-600 hover:underline">
                     Split equally
                   </button>
@@ -754,7 +832,13 @@ export default function FeeStructurePage() {
                         >
                           <span className="text-sm font-medium text-gray-700 bg-gray-50 rounded-md py-2 text-center">{i + 1}</span>
                           <SelectField name={`month-${r.key}`} value={r.month} onChange={(e) => changeEmi(r.key, "month", e.target.value)} placeholder="Select month" options={optionsFor(r.month)} />
-                          <InputField name={`amount-${r.key}`} type="number" value={r.amount} onChange={(e) => changeEmi(r.key, "amount", e.target.value)} placeholder="Amount" />
+                          <InputField
+                            name={`amount-${r.key}`}
+                            type="number"
+                            value={r.amount}
+                            onChange={(e) => changeEmi(r.key, "amount", e.target.value)}
+                            placeholder={!isEditing && i > 0 ? "Auto" : "Amount"}
+                          />
 
                           {isEditing && (
                             <>
@@ -804,6 +888,12 @@ export default function FeeStructurePage() {
                   </span>
                 </div>
               </div>
+            )}
+
+            {!isEditing && emiRows.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Enter the first EMI amount manually. The remaining fees are split equally across the other months automatically. You can edit any EMI amount; the rest will adjust. Clear an amount to make it automatic again.
+              </p>
             )}
 
             {errors.emi && <p className="text-sm text-red-500">{errors.emi}</p>}

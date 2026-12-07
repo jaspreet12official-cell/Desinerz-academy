@@ -768,7 +768,7 @@ setFileError("");
           <InputField
             label="Duration (Months)"
             name="duration"
-            type="number"
+            type="text"
             value={formData.duration}
             onChange={handleChange}
             placeholder="Enter duration"

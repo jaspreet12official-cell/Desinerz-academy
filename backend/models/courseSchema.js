@@ -54,7 +54,7 @@ const courseSchema = new mongoose.Schema(
     },
 
     duration: {
-      type: Number,
+      type: String,
       required: function () {
         return this.recordType === "course";
       },

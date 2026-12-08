@@ -70,7 +70,8 @@ const [fileError, setFileError] = useState("");
   const [categoryLoading, setCategoryLoading] = useState(false);
 
   const [errorMessage, setErrorMessage] = useState("");
-
+const [categoryFilter, setCategoryFilter] = useState("");
+const [durationFilter, setDurationFilter] = useState("");
   // ==========================================
   // FETCH COURSES
   // ==========================================
@@ -159,7 +160,7 @@ const [fileError, setFileError] = useState("");
 
     if (
       !formData.duration ||
-      Number(formData.duration) <= 0
+      String(formData.duration).trim() === ""
     ) {
       newErrors.duration = "Enter a valid duration";
     }
@@ -260,7 +261,7 @@ const handleSave = async () => {
   coursePayload.append("name", formData.name.trim());
   coursePayload.append("category", formData.category);
   coursePayload.append("fee", Number(formData.fee));
-  coursePayload.append("duration", Number(formData.duration));
+  coursePayload.append("duration", String(formData.duration));
 
   if (selectedFile) {
     coursePayload.append("upload", selectedFile);
@@ -434,8 +435,7 @@ setFileError("");
     {
       key: "duration",
       header: "Duration",
-      render: (course) =>
-        `${course.duration} Months`,
+      render: (course) => course.duration,
     },
  {
   key: "upload",
@@ -488,17 +488,79 @@ setFileError("");
     label: category.name,
     value: category.name,
   }));
+  // "1 Year", "1 year" and "1 years" are treated as the same
+const normalizeDuration = (value) =>
+  String(value ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/(year|month|week|day)s\b/g, "$1");
 
-  return (
+const durationOptions = [
+  ...new Map(
+    courseData
+      .filter((course) => course.duration)
+      .map((course) => [
+        normalizeDuration(course.duration),
+        course.duration,
+      ])
+  ),
+];
+
+const filteredCourses = courseData.filter(
+  (course) =>
+    (!categoryFilter || course.category === categoryFilter) &&
+    (!durationFilter ||
+      normalizeDuration(course.duration) === durationFilter)
+);
+
+return (
     <div className="max-w-5xl space-y-4">
+      {/* FILTERS AND ACTIONS - ONE ROW */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+        <select
+          aria-label="Filter by category"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          disabled={categoryLoading}
+          className="w-44 min-w-0 border border-gray-200 rounded-md px-3 py-2 text-sm bg-white text-gray-700"
+        >
+          <option value="">All Categories</option>
+          {categories.map((category) => (
+            <option key={category._id} value={category.name}>
+              {category.name}
+            </option>
+          ))}
+        </select>
 
-      {/* TOP TOOLBAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <select
+          aria-label="Filter by duration"
+          value={durationFilter}
+          onChange={(e) => setDurationFilter(e.target.value)}
+          className="w-36 min-w-0 border border-gray-200 rounded-md px-3 py-2 text-sm bg-white text-gray-700"
+        >
+          <option value="">All Durations</option>
+          {durationOptions.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
 
-        <SearchInput placeholder="Search courses…" />
+        {(categoryFilter || durationFilter) && (
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter("");
+              setDurationFilter("");
+            }}
+            className="text-sm text-purple-600 hover:underline"
+          >
+            Clear
+          </button>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
-
+        <div className="flex items-center gap-2 ml-auto whitespace-nowrap">
           <Button
             onClick={() => {
               setViewedCategory(null);
@@ -507,7 +569,6 @@ setFileError("");
           >
             Manage Categories
           </Button>
-
           <Button
             onClick={() => {
               setCategoryName("");
@@ -517,57 +578,22 @@ setFileError("");
           >
             + Create Category
           </Button>
-
-          <Button
-            icon={ICONS.plus}
-            onClick={handleAddCourse}
-          >
+          <Button icon={ICONS.plus} onClick={handleAddCourse}>
             Add New Course
           </Button>
-
         </div>
       </div>
 
-      {/* CATEGORY CHIPS */}
-      {categoryLoading ? (
-        <p className="text-sm text-gray-500">
-          Loading categories...
-        </p>
-      ) : categories.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {categories.map((category) => (
-            <Badge key={category._id}>
-              {category.name}
-            </Badge>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm text-gray-500">
-          No categories created yet.
-        </p>
-      )}
-
       {/* COURSES TABLE */}
       {loading ? (
-        <p className="text-sm text-gray-500">
-          Loading courses...
-        </p>
+        <p className="text-sm text-gray-500">Loading courses...</p>
       ) : errorMessage ? (
         <div className="space-y-2">
-          <p className="text-sm text-red-500">
-            {errorMessage}
-          </p>
-
-          <Button onClick={fetchCourses}>
-            Retry
-          </Button>
+          <p className="text-sm text-red-500">{errorMessage}</p>
+          <Button onClick={fetchCourses}>Retry</Button>
         </div>
       ) : (
-        <DataTable
-          columns={columns}
-          data={courseData}
-          rowKey="_id"
-        />
+        <DataTable columns={columns} data={filteredCourses} rowKey="_id" />
       )}
 
       {/* ===================================== */}
@@ -766,7 +792,7 @@ setFileError("");
           />
 
           <InputField
-            label="Duration (Months)"
+            label="Duration "
             name="duration"
             type="text"
             value={formData.duration}

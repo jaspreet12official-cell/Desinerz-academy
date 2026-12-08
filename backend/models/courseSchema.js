@@ -58,7 +58,7 @@ const courseSchema = new mongoose.Schema(
       required: function () {
         return this.recordType === "course";
       },
-      min: 1,
+     
     },
 
     // OPTIONAL COURSE PDF UPLOAD

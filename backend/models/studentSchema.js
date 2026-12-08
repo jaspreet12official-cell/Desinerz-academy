@@ -17,7 +17,7 @@ const studentSchema = new mongoose.Schema(
     // ---------- UNIQUE FIELDS ----------
     registrationNo: {
       type: String,
-      required: true,
+      //required: true,
       unique: true,
       trim: true,
     },

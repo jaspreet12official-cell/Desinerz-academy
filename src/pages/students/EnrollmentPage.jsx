@@ -877,7 +877,10 @@ export default function EnrollmentPage() {
                   <div className="space-y-6">
                     <Section title="Student Details">
                       <Field label="Registration Number *">
-                        <input name="registrationNo" value={formData.registrationNo} onChange={handleChange} required className={inputClass} placeholder="Enter registration number" />
+                        <input name="registrationNo" value={formData.registrationNo} 
+                        onChange={handleChange}
+                        // required 
+                        className={inputClass} placeholder="Enter registration number" />
                       </Field>
                       <Field label="Student Name *">
                         <input name="name" value={formData.name} onChange={handleChange} required className={inputClass} placeholder="Enter student name" />

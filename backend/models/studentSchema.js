@@ -47,7 +47,7 @@ const studentSchema = new mongoose.Schema(
 
     aadhaarNo: {
       type: String,
-      required: true,
+     // required: true,
       unique: true,
       select: false,
       trim: true,

@@ -922,7 +922,10 @@ export default function EnrollmentPage() {
                         <input type="tel" name="phone" value={formData.phone} onChange={handleChange} required className={inputClass} placeholder="Enter contact number" />
                       </Field>
                       <Field label="Aadhaar Number *">
-                        <input type="text" name="aadhaarNo" value={formData.aadhaarNo} onChange={handleChange} required maxLength={12} pattern="[0-9]{12}" className={inputClass} placeholder="12-digit Aadhaar number" />
+                        <input type="text" name="aadhaarNo" 
+                        value={formData.aadhaarNo} onChange={handleChange}
+                        // required 
+                      maxLength={12} pattern="[0-9]{12}" className={inputClass} placeholder="12-digit Aadhaar number" />
                       </Field>
                       <Field label="Address" className="sm:col-span-2">
                         <textarea name="address" value={formData.address} onChange={handleChange} rows={2} className={inputClass} placeholder="Enter full address" />

@@ -1,8 +1,6 @@
 
 import { useState, useEffect, useCallback } from "react";
-
 import Button from "../../components/ui/Button";
-import SearchInput from "../../components/ui/SearchInput";
 import DataTable from "../../components/ui/DataTable";
 import Badge from "../../components/ui/Badge";
 import { ICONS } from "../../config/icons";

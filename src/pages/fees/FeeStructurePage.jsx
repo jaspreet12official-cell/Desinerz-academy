@@ -175,8 +175,13 @@ const initialForm = {
   discountPercent: "",
 };
 
+// Generate unique ID (works on HTTP/LAN also)
+const generateId = () =>
+  globalThis.crypto?.randomUUID?.() ||
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 const newEmiRow = (month) => ({
-  key: crypto.randomUUID(),
+  key: generateId(),
   month,
   amount: "",
   manual: false,
@@ -184,7 +189,6 @@ const newEmiRow = (month) => ({
   receiptNo: "",
   paidDate: "",
 });
-
 // ==========================================
 // PAGE
 // ==========================================
@@ -415,7 +419,7 @@ export default function FeeStructurePage() {
     });
     setEmiRows(
       (rec.emis || []).map((e) => ({
-        key: e._id || crypto.randomUUID(),
+        key: e._id || generateId(),
         _id: e._id,
         month: e.month,
         amount: String(e.amount),

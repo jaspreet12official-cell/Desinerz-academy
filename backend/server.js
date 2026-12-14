@@ -8,7 +8,7 @@ import adminRoutes from "./routes/adminRoute.js";
 import courseRoutes from "./routes/courseRoute.js";
 import studentRoutes from "./routes/studentRoute.js";
 import feeRoutes from "./routes/feeRoute.js";
-
+import certificateRoutes from "./routes/certificateRoute.js";
 dotenv.config();
 
 const app = express();
@@ -52,6 +52,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/fees", feeRoutes);
+app.use("/api/certificates", certificateRoutes);
 // SERVER
 const PORT = process.env.PORT || 5000;
 

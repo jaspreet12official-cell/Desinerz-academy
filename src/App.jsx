@@ -25,7 +25,7 @@ import FeeCollectionPage from "./pages/fees/FeeCollectionPage";
 import CouncilPage from "./pages/operations/CouncilPage";
 import GetInTouchPage from "./pages/operations/GetInTouchPage";
 import EnrollmentRequestPage from "./pages/operations/EnrollmentRequestPage";
-
+import StudentRoutes from "./routes/studentRoutes";
 const routes = [
   { path: "dashboard", element: <DashboardPage /> },
   { path: "home-page", element: <HomePage /> },
@@ -88,7 +88,8 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
-
+{/* STUDENT PORTAL ROUTES */}
+<Route path="/student/*" element={<StudentRoutes />} />
     </Routes>
   );
 }

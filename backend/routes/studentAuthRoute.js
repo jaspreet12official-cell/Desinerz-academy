@@ -1,10 +1,23 @@
 
 import express from "express";
-import { studentLogin } from "../controllers/studentAuthController.js";
+
+import {
+  studentLogin,
+  getStudentProfile,
+  studentLogout,
+} from "../controllers/studentAuthController.js";
+
+import requireStudent from "../middleware/requireStudent.js";
 
 const router = express.Router();
 
 // Student Login
 router.post("/login", studentLogin);
+
+// Get fresh student dashboard
+router.get("/profile", requireStudent, getStudentProfile);
+
+// Student Logout
+router.post("/logout", requireStudent, studentLogout);
 
 export default router;

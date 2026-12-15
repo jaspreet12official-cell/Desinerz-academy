@@ -62,9 +62,8 @@ const formatMonth = (month) => {
   });
 };
 
-// Build student dashboard data
-const getStudentDashboard = async (student) => {
-  // Fetch fee record
+// Build fresh student dashboard
+export const getStudentDashboard = async (student) => {
   const fee = await Fee.findOne({
     studentId: student._id,
   });
@@ -128,7 +127,7 @@ const getStudentDashboard = async (student) => {
     };
   }
 
-  // Fetch certificate
+  // Fetch latest certificate
   const certificate = await Certificate.findOne({
     studentId: student._id,
   });
@@ -139,52 +138,47 @@ const getStudentDashboard = async (student) => {
     issued: null,
     originalName: null,
     canDownload: false,
-    downloadBase64: null,
     message: "Certificate has not been issued yet.",
   };
 
   if (certificate) {
     const isIssued = certificate.status === "Issued";
-    const canDownload = isIssued && feeData.completed && !!fee;
+    const feeCompleted = feeData.completed && !!fee;
+
+    const filePath = path.join(
+      uploadDirectory,
+      path.basename(certificate.fileName)
+    );
+
+    const fileExists =
+      isIssued &&
+      feeCompleted &&
+      fs.existsSync(filePath);
 
     certificateData = {
       exists: true,
       status: certificate.status,
       issued: certificate.issuedAt,
       originalName: certificate.originalName,
-      canDownload: false,
-      downloadBase64: null,
+      canDownload: fileExists,
       message: "",
     };
 
     if (certificate.status === "Revoked") {
       certificateData.message =
         "This certificate has been withdrawn. Contact the office.";
-    } else if (!feeData.completed || !fee) {
+    } else if (!feeCompleted) {
       certificateData.message =
         "Clear your pending fees to access your certificate.";
-    } else if (canDownload) {
-      const filePath = path.join(
-        uploadDirectory,
-        path.basename(certificate.fileName)
-      );
-
-      if (fs.existsSync(filePath)) {
-        const fileBuffer = await fs.promises.readFile(filePath);
-
-        certificateData.canDownload = true;
-        certificateData.downloadBase64 =
-          fileBuffer.toString("base64");
-        certificateData.message =
-          "Your certificate is available for download.";
-      } else {
-        certificateData.message =
-          "Certificate PDF is currently unavailable. Contact the office.";
-      }
+    } else if (!fileExists) {
+      certificateData.message =
+        "Certificate PDF is currently unavailable. Contact the office.";
+    } else {
+      certificateData.message =
+        "Your certificate is available for download.";
     }
   }
 
-  // Final dashboard response
   return {
     student: {
       id: student._id,
@@ -214,8 +208,7 @@ export const studentLogin = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Name, registration number and DOB are required.",
+        message: "Name, registration number and DOB are required.",
       });
     }
 
@@ -230,7 +223,6 @@ export const studentLogin = async (req, res) => {
       });
     }
 
-    // Find student
     const student = await Student.findOne({
       registrationNo: cleanRegNo,
     }).populate("courseId", "name");
@@ -242,7 +234,6 @@ export const studentLogin = async (req, res) => {
       });
     }
 
-    // Verify name
     if (
       student.name.trim().toLowerCase() !==
       cleanName.toLowerCase()
@@ -253,7 +244,6 @@ export const studentLogin = async (req, res) => {
       });
     }
 
-    // Verify DOB
     const storedDOB = formatDOB(student.dateOfBirth);
 
     if (!storedDOB || storedDOB !== cleanDOB) {
@@ -263,7 +253,16 @@ export const studentLogin = async (req, res) => {
       });
     }
 
-    // Fetch complete dashboard
+    // Save authenticated student identity in session
+    req.session.studentId = student._id.toString();
+
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+
     const dashboard = await getStudentDashboard(student);
 
     return res.status(200).json({
@@ -277,7 +276,67 @@ export const studentLogin = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to load student dashboard.",
+      message: "Unable to login. Please try again.",
+    });
+  }
+};
+
+// GET FRESH STUDENT DASHBOARD
+export const getStudentProfile = async (req, res) => {
+  try {
+    const student = await Student.findById(
+      req.session.studentId
+    ).populate("courseId", "name");
+
+    if (!student) {
+      req.session.studentId = null;
+
+      return res.status(404).json({
+        success: false,
+        message: "Student account not found.",
+      });
+    }
+
+    const dashboard = await getStudentDashboard(student);
+
+    return res.status(200).json({
+      success: true,
+      dashboard,
+    });
+
+  } catch (error) {
+    console.error("Student Profile Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load student profile.",
+    });
+  }
+};
+
+// STUDENT LOGOUT
+export const studentLogout = async (req, res) => {
+  try {
+    req.session.studentId = null;
+
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Student logged out successfully.",
+    });
+
+  } catch (error) {
+    console.error("Student Logout Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to logout.",
     });
   }
 };

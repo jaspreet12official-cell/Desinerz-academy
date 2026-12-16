@@ -195,7 +195,97 @@ export const getStudentDashboard = async (student) => {
     certificate: certificateData,
   };
 };
+// View student's certificate
+export const viewStudentCertificate = async (req, res) => {
+  try {
+    const studentId = req.session.studentId;
 
+    const certificate = await Certificate.findOne({ studentId });
+
+    if (!certificate || certificate.status !== "Issued") {
+      return res.status(404).json({
+        message: "Certificate is not available.",
+      });
+    }
+
+    const fee = await Fee.findOne({ studentId });
+
+    if (!fee) {
+      return res.status(403).json({
+        message: "Please clear your fees first.",
+      });
+    }
+
+    const filePath = path.join(
+      uploadDirectory,
+      path.basename(certificate.fileName)
+    );
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        message: "Certificate file not found.",
+      });
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${certificate.originalName}"`
+    );
+
+    return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Unable to view certificate.",
+    });
+  }
+};
+
+// Download student's certificate
+export const downloadStudentCertificate = async (req, res) => {
+  try {
+    const studentId = req.session.studentId;
+
+    const certificate = await Certificate.findOne({ studentId });
+
+    if (!certificate || certificate.status !== "Issued") {
+      return res.status(404).json({
+        message: "Certificate is not available.",
+      });
+    }
+
+    const fee = await Fee.findOne({ studentId });
+
+    if (!fee) {
+      return res.status(403).json({
+        message: "Please clear your fees first.",
+      });
+    }
+
+    const filePath = path.join(
+      uploadDirectory,
+      path.basename(certificate.fileName)
+    );
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        message: "Certificate file not found.",
+      });
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${certificate.originalName}"`
+    );
+
+    return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Unable to download certificate.",
+    });
+  }
+};
 // STUDENT LOGIN
 export const studentLogin = async (req, res) => {
   try {

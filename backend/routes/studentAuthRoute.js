@@ -7,7 +7,7 @@ import {
   studentLogout,
 } from "../controllers/studentAuthController.js";
 
-import requireStudent from "../middleware/requireStudent.js";
+import requireStudent from "../middleware/studentMiddleware.js";
 
 const router = express.Router();
 

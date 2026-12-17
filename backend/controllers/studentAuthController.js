@@ -62,7 +62,178 @@ const formatMonth = (month) => {
   });
 };
 
-// Build fresh student dashboard
+
+// View student's certificate
+export const viewStudentCertificate = async (req, res) => {
+  try {
+    const studentId = req.session.studentId;
+
+    const certificate = await Certificate.findOne({ studentId });
+
+    if (!certificate || certificate.status !== "Issued") {
+      return res.status(404).json({
+        message: "Certificate is not available.",
+      });
+    }
+
+    const fee = await Fee.findOne({ studentId });
+
+    if (!fee) {
+      return res.status(403).json({
+        message: "Please clear your fees first.",
+      });
+    }
+
+    const filePath = path.join(
+      uploadDirectory,
+      path.basename(certificate.fileName)
+    );
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        message: "Certificate file not found.",
+      });
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${certificate.originalName}"`
+    );
+
+    return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Unable to view certificate.",
+    });
+  }
+};
+
+// Download student's certificate
+export const downloadStudentCertificate = async (req, res) => {
+  try {
+    const studentId = req.session.studentId;
+
+    const certificate = await Certificate.findOne({ studentId });
+
+    if (!certificate || certificate.status !== "Issued") {
+      return res.status(404).json({
+        message: "Certificate is not available.",
+      });
+    }
+
+    const fee = await Fee.findOne({ studentId });
+
+    if (!fee) {
+      return res.status(403).json({
+        message: "Please clear your fees first.",
+      });
+    }
+
+    const filePath = path.join(
+      uploadDirectory,
+      path.basename(certificate.fileName)
+    );
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        message: "Certificate file not found.",
+      });
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${certificate.originalName}"`
+    );
+
+    return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Unable to download certificate.",
+    });
+  }
+};
+// STUDENT LOGIN
+
+
+// STUDENT LOGIN
+
+export const studentLogin = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    // Validate input
+    if (!email?.trim() || !password?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password are required.",
+      });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = String(password).trim();
+
+    // Validate DOB password format
+    if (!isValidDOBFormat(cleanPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be in DDMMYYYY format.",
+      });
+    }
+
+    // Find student using email
+    const student = await Student.findOne({
+      email: cleanEmail,
+    }).populate("courseId", "name");
+
+    if (!student) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password.",
+      });
+    }
+
+    // Verify password using student's DOB
+    const storedDOB = formatDOB(student.dateOfBirth);
+
+    if (!storedDOB || storedDOB !== cleanPassword) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password.",
+      });
+    }
+
+    // Create student session
+    req.session.studentId = student._id.toString();
+
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+
+    // Generate dashboard
+    const dashboard = await getStudentDashboard(student);
+
+    return res.status(200).json({
+      success: true,
+      message: "Login successful.",
+      dashboard,
+    });
+
+  } catch (error) {
+    console.error("Student Login Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to login. Please try again.",
+    });
+  }
+};
+
+
 export const getStudentDashboard = async (student) => {
   const fee = await Fee.findOne({
     studentId: student._id,
@@ -179,196 +350,31 @@ export const getStudentDashboard = async (student) => {
     }
   }
 
+  // Complete student profile
   return {
     student: {
       id: student._id,
-      name: student.name,
-      registrationNo: student.registrationNo,
-      phone: student.phone,
-      email: student.email,
+      name: student.name || "",
+      fatherName: student.parentName || "",
+      motherName: student.motherName || "",
+      dateOfBirth: student.dateOfBirth || null,
+      phone: student.phone || "",
+      bloodGroup: student.bloodGroup || "",
+      email: student.email || "",
       course: student.courseId?.name || "",
+      admissionDate:
+        student.admissionDate ||
+        student.enrollmentDate ||
+        null,
       enrollmentDate: student.enrollmentDate,
+      registrationNo: student.registrationNo || "",
+      photo: student.photo || "",
     },
 
     fees: feeData,
 
     certificate: certificateData,
   };
-};
-// View student's certificate
-export const viewStudentCertificate = async (req, res) => {
-  try {
-    const studentId = req.session.studentId;
-
-    const certificate = await Certificate.findOne({ studentId });
-
-    if (!certificate || certificate.status !== "Issued") {
-      return res.status(404).json({
-        message: "Certificate is not available.",
-      });
-    }
-
-    const fee = await Fee.findOne({ studentId });
-
-    if (!fee) {
-      return res.status(403).json({
-        message: "Please clear your fees first.",
-      });
-    }
-
-    const filePath = path.join(
-      uploadDirectory,
-      path.basename(certificate.fileName)
-    );
-
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({
-        message: "Certificate file not found.",
-      });
-    }
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `inline; filename="${certificate.originalName}"`
-    );
-
-    return res.sendFile(filePath);
-  } catch (error) {
-    return res.status(500).json({
-      message: "Unable to view certificate.",
-    });
-  }
-};
-
-// Download student's certificate
-export const downloadStudentCertificate = async (req, res) => {
-  try {
-    const studentId = req.session.studentId;
-
-    const certificate = await Certificate.findOne({ studentId });
-
-    if (!certificate || certificate.status !== "Issued") {
-      return res.status(404).json({
-        message: "Certificate is not available.",
-      });
-    }
-
-    const fee = await Fee.findOne({ studentId });
-
-    if (!fee) {
-      return res.status(403).json({
-        message: "Please clear your fees first.",
-      });
-    }
-
-    const filePath = path.join(
-      uploadDirectory,
-      path.basename(certificate.fileName)
-    );
-
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({
-        message: "Certificate file not found.",
-      });
-    }
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${certificate.originalName}"`
-    );
-
-    return res.sendFile(filePath);
-  } catch (error) {
-    return res.status(500).json({
-      message: "Unable to download certificate.",
-    });
-  }
-};
-// STUDENT LOGIN
-export const studentLogin = async (req, res) => {
-  try {
-    const { name, registrationNo, dob } = req.body;
-
-    if (
-      !name?.trim() ||
-      !registrationNo?.trim() ||
-      !dob
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Name, registration number and DOB are required.",
-      });
-    }
-
-    const cleanName = name.trim();
-    const cleanRegNo = registrationNo.trim();
-    const cleanDOB = String(dob).trim();
-
-    if (!isValidDOBFormat(cleanDOB)) {
-      return res.status(400).json({
-        success: false,
-        message: "Enter a valid DOB in DDMMYYYY format.",
-      });
-    }
-
-    const student = await Student.findOne({
-      registrationNo: cleanRegNo,
-    }).populate("courseId", "name");
-
-    if (!student) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid login details.",
-      });
-    }
-
-    if (
-      student.name.trim().toLowerCase() !==
-      cleanName.toLowerCase()
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid login details.",
-      });
-    }
-
-    const storedDOB = formatDOB(student.dateOfBirth);
-
-    if (!storedDOB || storedDOB !== cleanDOB) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid login details.",
-      });
-    }
-
-    // Save authenticated student identity in session
-    req.session.studentId = student._id.toString();
-
-    await new Promise((resolve, reject) => {
-      req.session.save((error) => {
-        if (error) reject(error);
-        else resolve();
-      });
-    });
-
-    const dashboard = await getStudentDashboard(student);
-
-    return res.status(200).json({
-      success: true,
-      message: "Login successful.",
-      dashboard,
-    });
-
-  } catch (error) {
-    console.error("Student Login Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to login. Please try again.",
-    });
-  }
 };
 
 // GET FRESH STUDENT DASHBOARD
@@ -403,6 +409,7 @@ export const getStudentProfile = async (req, res) => {
     });
   }
 };
+
 
 // STUDENT LOGOUT
 export const studentLogout = async (req, res) => {

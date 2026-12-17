@@ -7,9 +7,8 @@ export default function StudentLogin() {
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
-    name: "",
-    registrationNo: "",
-    dob: "",
+    email: "",
+    password: "",
   });
 
   const [loading, setLoading] = useState(false);
@@ -33,7 +32,10 @@ export default function StudentLogin() {
       setLoading(true);
       setError("");
 
-      const response = await studentLogin(formData);
+      const response = await studentLogin({
+        email: formData.email.trim().toLowerCase(),
+        password: formData.password,
+      });
 
       if (response.success) {
         navigate("/student/profile", {
@@ -47,7 +49,7 @@ export default function StudentLogin() {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to login. Please try again."
+          "Unable to login. Please try again."
       );
     } finally {
       setLoading(false);
@@ -76,57 +78,38 @@ export default function StudentLogin() {
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="space-y-5">
 
+          {/* Email */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Student Name
+              Email Address
             </label>
 
             <input
-              type="text"
-              name="name"
-              value={formData.name}
+              type="email"
+              name="email"
+              value={formData.email}
               onChange={handleChange}
-              placeholder="Enter your full name"
+              placeholder="Enter your registered email"
               required
               className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
             />
           </div>
 
+          {/* Password */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Registration Number
+              Password
             </label>
 
             <input
-              type="text"
-              name="registrationNo"
-              value={formData.registrationNo}
+              type="password"
+              name="password"
+              value={formData.password}
               onChange={handleChange}
-              placeholder="Enter registration number"
+              placeholder="Enter your password"
               required
               className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
             />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Date of Birth
-            </label>
-
-            <input
-              type="text"
-              name="dob"
-              value={formData.dob}
-              onChange={handleChange}
-              placeholder="DDMMYYYY"
-              maxLength={8}
-              required
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100"
-            />
-
-            <p className="text-xs text-gray-400 mt-2">
-              Enter your DOB in DDMMYYYY format.
-            </p>
           </div>
 
           {/* Error Message */}
